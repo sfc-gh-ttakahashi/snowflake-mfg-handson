@@ -1,0 +1,74 @@
+version: 2
+
+models:
+  - name: stg_lines
+    description: 製造ラインマスタ
+    columns:
+      - name: line_id
+        tests: [unique, not_null]
+
+  - name: stg_products
+    description: 製品マスタ
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+      - name: target_mold_temp_c
+        tests: [not_null]
+
+  - name: stg_production_lots
+    description: 生産ロット（重複を除き、表記をそろえたもの）
+    columns:
+      - name: lot_id
+        tests: [unique, not_null]
+      - name: production_date
+        tests: [not_null]
+      - name: line_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_lines')
+              field: line_id
+      - name: product_id
+        tests:
+          - relationships:
+              to: ref('stg_products')
+              field: product_id
+      - name: shift
+        tests:
+          - accepted_values:
+              values: ['日勤', '夜勤']
+
+  - name: stg_process_conditions
+    description: 成形条件（金型温度は摂氏）
+    columns:
+      - name: lot_id
+        tests:
+          - unique
+          - not_null
+          - relationships:
+              to: ref('stg_production_lots')
+              field: lot_id
+      - name: mold_temp_c
+        tests: [not_null]
+
+  - name: stg_inspection_results
+    description: 品質検査結果（判定は OK / NG）
+    columns:
+      - name: lot_id
+        tests:
+          - relationships:
+              to: ref('stg_production_lots')
+              field: lot_id
+      - name: judgment
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['OK', 'NG']
+
+  - name: stg_maintenance_logs
+    description: 保全履歴
+    columns:
+      - name: maintenance_id
+        tests: [unique, not_null]
+      - name: maintenance_date
+        tests: [not_null]

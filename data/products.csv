@@ -1,0 +1,7 @@
+product_id,product_name,resin,line_id,target_mold_temp_c
+PR001,樹脂カバーS,PP,L01,45.0
+PR002,樹脂カバーL,PP,L01,50.0
+PR003,コネクタハウジング,PBT,L02,70.0
+PR004,ギアケース,POM,L03,80.0
+PR005,スイッチノブ,ABS,L03,60.0
+PR006,ランプレンズ,PC,L04,85.0

@@ -1,0 +1,13 @@
+dbt_mfg:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      # dbt Projects on Snowflake は、ログイン中のアカウントとユーザーで実行するため account と user は使われない
+      account: 'not needed'
+      user: 'not needed'
+      role: accountadmin
+      database: MFG_HANDSON_DB
+      schema: DEV
+      warehouse: MFG_HANDSON_WH
+      threads: 4

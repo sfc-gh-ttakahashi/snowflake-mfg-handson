@@ -1,0 +1,20 @@
+version: 2
+
+sources:
+  - name: raw
+    description: setup.sql で CSV をそのまま読み込んだ生データ。すべての列が VARCHAR
+    database: MFG_HANDSON_DB
+    schema: RAW
+    tables:
+      - name: lines
+        description: 製造ラインマスタ
+      - name: products
+        description: 製品マスタ（目標の金型温度を含む）
+      - name: production_lots
+        description: 生産ロット。完全一致の重複行、日付の書式の混在、line_id の小文字・末尾空白、shift のコード値（日勤・夜勤と D・N）を含む
+      - name: process_conditions
+        description: ロットごとの成形条件。金型温度は摂氏（C）と華氏（F）が混在し、射出圧力と樹脂水分に欠損がある
+      - name: inspection_results
+        description: 品質検査結果（ロット×検査項目）。判定は OK・ok・合格 / NG・ng・不合格 が混在する
+      - name: maintenance_logs
+        description: ライン別の保全履歴
