@@ -72,6 +72,9 @@ model_version = registry.log_model(
     model_name="LOT_DEFECT_MODEL",
     version_name="V1",
     sample_input_data=features[train].head(20),
+    # Notebook のコンテナランタイムでは、既定の登録先が Snowpark Container Services だけになる。
+    # Part 3 のアプリから SQL（ウェアハウス）でモデルを呼べるよう、WAREHOUSE を指定する
+    target_platforms=["WAREHOUSE"],
     metrics={"roc_auc": float(roc_auc_score(y[test].astype(int), proba))},
     comment="射出成形ロットの不良予測（XGBoost）",
 )

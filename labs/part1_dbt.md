@@ -1,4 +1,4 @@
-# Part 1 : CoCo と dbt で生データを整える（60分）
+# Part 1 : CoCo と dbt で生データを整える（70分）
 
 ## シナリオ
 
@@ -17,7 +17,7 @@
 |---|---|
 | `lines` / `products` | ライン・製品のマスタ |
 | `production_lots` | 生産ロット |
-| `process_conditions` | ロットごとの成形条件（金型温度・射出圧力・保圧時間・樹脂水分） |
+| `process_conditions` | ロットごとの成形条件（金型温度・射出圧力・保圧時間・樹脂水分・材料ロット） |
 | `inspection_results` | 品質検査結果（ロット×検査項目） |
 | `maintenance_logs` | ライン別の保全履歴 |
 
@@ -27,6 +27,37 @@ USE ROLE ACCOUNTADMIN;
 USE WAREHOUSE MFG_HANDSON_WH;
 USE SCHEMA MFG_HANDSON_DB.RAW;
 ```
+
+---
+## 0. dbt を使わない場合（10分）
+
+dbt を使う前に、SQL ファイルだけで特徴量テーブルを作るとどうなるかを確かめます。
+
+| 観点 | SQL ファイルだけ | dbt |
+|---|---|---|
+| 処理の分け方 | 1 本の SQL にすべての処理が入る | staging・mart のモデルに分ける |
+| 誤りの見つけ方 | 自分で確認の SQL を書いて実行する | テストを付けると、実行のたびに確かめられる |
+| 影響範囲の見方 | SQL を読んで追う | DAG とリネージで見る |
+
+1. Workspaces で `before_dbt/build_features.sql` を開き、「すべて実行」する
+   - 前任者が 1 本の SQL で書いた、という想定のファイルです。`MFG_HANDSON_DB.DEV.FEATURES_WITHOUT_DBT` を作ります
+2. エラーなく完了し、件数が表示されることを確かめる
+3. 次の SQL で、同じロットが 2 行以上あるかを確かめる
+
+```sql
+-- 同じ lot_id が 2 行以上あるロットの数
+SELECT COUNT(*) AS duplicated_lots
+FROM (
+    SELECT lot_id
+    FROM MFG_HANDSON_DB.DEV.FEATURES_WITHOUT_DBT
+    GROUP BY lot_id
+    HAVING COUNT(*) > 1
+);
+```
+
+> 結果は 40 件です。この SQL には重複行を除く処理が入っていません。
+> SQL はエラーにならないので、確認の SQL を自分で書いて実行しなければ、誤りに気づきません。
+> このあと dbt では、同じ誤りをテストで見つけます（手順 4）。
 
 ---
 ## 1. 生データのゆれを確認する
@@ -102,6 +133,9 @@ staging モデルに dbt のテストを追加して、dbt test を実行して�
 
 > テストが失敗するのは正常な流れです。失敗の原因が「モデルの直し漏れ」なのか「テストの条件の誤り」なのかを、
 > CoCo の説明を読んで判断してください。
+>
+> 手順 0 の SQL と同じように重複行を除かずに `stg_production_lots` を作った場合は、`lot_id` の `unique` のテストが失敗し、
+> 同じ誤りがテストの結果として表示されます。確認の SQL を自分で書かなくても、`dbt test` を実行するたびに確かめられます。
 
 ---
 ## 5. CoCo に特徴量テーブル（mart）を作らせる
@@ -111,7 +145,7 @@ models/marts/fct_lot_features.sql を作ってください。ロット 1 件を 
 
 - 列: lot_id, production_date, line_id, product_id, resin, shift, produced_qty, cycle_time_sec,
   mold_temp_c, target_mold_temp_c, mold_temp_dev_c（金型温度 - 製品の目標温度）,
-  injection_pressure_mpa, holding_time_sec, resin_moisture_pct,
+  injection_pressure_mpa, holding_time_sec, resin_moisture_pct, material_lot,
   days_since_maintenance（生産日以前で直近の保全日からの日数）, is_inspected, is_defective
 - is_defective は検査項目のどれかが NG なら 1、それ以外は 0、未検査のロットは NULL
 - 直近の保全日は QUALIFY ROW_NUMBER() で 1 件に絞る

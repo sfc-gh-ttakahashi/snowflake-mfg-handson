@@ -5,6 +5,7 @@
 -- =============================================================
 USE ROLE ACCOUNTADMIN;
 
+-- Part 3 の Streamlit のアプリは MFG_HANDSON_DB.ML に置くので、データベースと一緒に削除される
 DROP DATABASE IF EXISTS MFG_HANDSON_DB;
 DROP DATABASE IF EXISTS MFG_HANDSON_GIT_DB;
 DROP WAREHOUSE IF EXISTS MFG_HANDSON_WH;

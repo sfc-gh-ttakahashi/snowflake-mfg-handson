@@ -47,6 +47,7 @@ SELECT
     c.injection_pressure_mpa,
     c.holding_time_sec,
     c.resin_moisture_pct,
+    c.material_lot,
     DATEDIFF('day', lm.last_maintenance_date, l.production_date) AS days_since_maintenance,
     i.lot_id IS NOT NULL                                    AS is_inspected,
     i.is_defective

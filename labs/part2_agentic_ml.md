@@ -64,12 +64,15 @@ CoCo が学習と評価を終えたら、結果を読みます。続けて、次
 
 > 説明の目安: 金型温度の目標からのずれ（`MOLD_TEMP_DEV_C`）、樹脂の水分（`RESIN_MOISTURE_PCT`）、
 > 前回の保全からの日数（`DAYS_SINCE_MAINTENANCE`）が効いていれば、データに仕込んだ関係を学習できています。
+> 樹脂の水分が不良に効くのは、吸湿する樹脂（PBT・ABS・PC）のロットだけです。PP・POM は吸湿しにくく、通常は乾燥が要りません。
+> CoCo の説明が、樹脂の種類による違いに触れているかも確かめてください。
 
 ---
 ## 4. モデルを登録し、未検査のロットを予測する
 
 ```text
 いちばん良いモデルを Model Registry に MFG_HANDSON_DB.ML.LOT_DEFECT_MODEL（バージョン V1）として登録してください。
+Part 3 のアプリから SQL で呼べるよう、target_platforms に WAREHOUSE を指定してください。
 そのモデルで IS_INSPECTED = FALSE のロットの不良確率を予測し、
 MFG_HANDSON_DB.ML.LOT_DEFECT_PREDICTIONS に LOT_ID, PRODUCTION_DATE, LINE_ID, PRODUCT_ID, DEFECT_PROBABILITY の列で保存してください。
 ```
@@ -101,4 +104,4 @@ GROUP BY line_id
 ORDER BY avg_defect_probability DESC;
 ```
 
-最後の講師デモでは、この予測結果を、現場向けの画面に CoCo で表示させます。
+次の Part 3 では、この予測結果を、現場の品質担当が使う Streamlit in Snowflake のアプリにします。

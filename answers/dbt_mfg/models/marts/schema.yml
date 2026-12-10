@@ -14,6 +14,9 @@ models:
       - name: days_since_maintenance
         description: 前回の保全からの日数
         tests: [not_null]
+      - name: material_lot
+        description: 材料ロット。Part 3 で、乾燥が足りない材料ロットをまとめて対処するのに使う
+        tests: [not_null]
       - name: is_defective
         description: "不良フラグ（1: 不良、0: 良品、NULL: 未検査）"
         tests:
