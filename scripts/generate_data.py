@@ -11,7 +11,8 @@
   - inspection_results: 判定のコード値のゆれ（OK・ok・合格 / NG・ng・不合格）
 - Part 2（Agentic ML）で学習させる関係（不良になる確率を上げる要因）
   - 金型温度と製品の目標温度との差が大きい（L03 は 2026-10 以降に温度が高めにずれる）
-  - 樹脂の水分が多い
+  - 樹脂の水分が多い（吸湿性の樹脂 PBT・ABS・PC だけ。PP・POM は吸湿しにくく、水分は不良に効かない）。
+    水分は材料ロットごとの基準値にばらつきを足した値で、乾燥が足りない材料ロットがある
   - 前回の保全からの日数が長い
   - 夜勤
 - INSPECTION_CUTOFF より後に生産したロットは未検査（Part 2 で不良リスクを予測する対象）
@@ -31,6 +32,12 @@ END = dt.date(2026, 12, 31)
 INSPECTION_CUTOFF = dt.date(2026, 12, 17)
 LOTS_PER_SHIFT = 3
 INSPECTION_ITEMS = ["DIM", "WGT", "APP"]
+# 吸湿する樹脂。成形前の除湿乾燥が要り、乾燥不足が不良の原因になる
+HYGROSCOPIC_RESINS = {"PBT", "ABS", "PC"}
+# 乾燥が足りない材料ロットの割合
+WET_MATERIAL_LOT_RATE = 0.12
+# 予測の対象（12 月の未検査ロット）に、乾燥不足の材料ロットを必ず含める（Part 3 で材料ロット単位の対処を見せるため）
+FORCED_WET_MATERIAL_LOTS = {"RM-PBT-202612-2", "RM-ABS-202612-1"}
 
 LINES = [
     ("L01", "射出成形1号ライン", "射出成形", 2015),
@@ -98,15 +105,23 @@ def _temp_offset(line_id: str, day: dt.date) -> float:
     return 3.0 if line_id == "L03" and day >= dt.date(2026, 10, 1) else 0.0
 
 
-def _defect_probability(temp_dev: float, moisture: float, days_since: int, night: bool) -> float:
+def _defect_probability(temp_dev: float, moisture: float, resin: str, days_since: int, night: bool) -> float:
     z = (
-        -5.3
+        -5.25
         + 0.60 * abs(temp_dev)
-        + 25.0 * max(0.0, moisture - 0.12)
+        + (25.0 * max(0.0, moisture - 0.12) if resin in HYGROSCOPIC_RESINS else 0.0)
         + 0.06 * max(0, days_since - 20)
         + (0.35 if night else 0.0)
     )
     return 1 / (1 + math.exp(-z))
+
+
+def _material_moisture(material_lot: str, bases: dict[str, float], rng: random.Random) -> float:
+    """材料ロットごとの水分の基準値に、ロットごとのばらつきを足す。"""
+    if material_lot not in bases:
+        wet = rng.random() < WET_MATERIAL_LOT_RATE or material_lot in FORCED_WET_MATERIAL_LOTS
+        bases[material_lot] = rng.uniform(0.22, 0.28) if wet else max(rng.gauss(0.10, 0.025), 0.04)
+    return min(max(bases[material_lot] + rng.gauss(0, 0.02), 0.03), 0.35)
 
 
 def _line_variant(line_id: str, rng: random.Random) -> str:
@@ -148,6 +163,7 @@ def build_lots(rng: random.Random, maintenance: list[list]) -> dict[str, list[li
     lots: list[list] = []
     conditions: list[list] = []
     inspections: list[list] = []
+    material_bases: dict[str, float] = {}
     for day in _weekdays():
         for line_id, *_ in LINES:
             days_since = _days_since(day, maint_days[line_id])
@@ -166,7 +182,8 @@ def build_lots(rng: random.Random, maintenance: list[list]) -> dict[str, list[li
                         lots.append(list(row))
 
                     temp_dev = rng.gauss(_temp_offset(line_id, day), 2.5)
-                    moisture = min(max(rng.gauss(0.12, 0.05), 0.03), 0.35)
+                    material_lot = f"RM-{resin}-{day:%Y%m}-{rng.randint(1, 4)}"
+                    moisture = _material_moisture(material_lot, material_bases, rng)
                     celsius = target + temp_dev
                     fahrenheit = rng.random() < 0.05
                     conditions.append([
@@ -176,12 +193,12 @@ def build_lots(rng: random.Random, maintenance: list[list]) -> dict[str, list[li
                         "" if rng.random() < 0.02 else round(rng.gauss(pressure, 4.0), 1),
                         round(rng.gauss(8.0, 1.0), 1),
                         "" if rng.random() < 0.03 else round(moisture, 3),
-                        f"RM-{resin}-{day:%Y%m}-{rng.randint(1, 4)}",
+                        material_lot,
                     ])
 
                     if day > INSPECTION_CUTOFF:
                         continue
-                    defective = rng.random() < _defect_probability(temp_dev, moisture, days_since, shift == "夜勤")
+                    defective = rng.random() < _defect_probability(temp_dev, moisture, resin, days_since, shift == "夜勤")
                     ng_item = rng.choices(INSPECTION_ITEMS, weights=[3, 2, 5])[0] if defective else None
                     inspected_at = dt.datetime.combine(day + dt.timedelta(days=1), dt.time(10, 0))
                     for item in INSPECTION_ITEMS:

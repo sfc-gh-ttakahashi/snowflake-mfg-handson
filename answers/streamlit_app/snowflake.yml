@@ -1,0 +1,19 @@
+# 講師が CLI でデプロイするときの設定（受講者は Workspaces で作るので使わない）
+#   cd answers/streamlit_app && snow streamlit deploy --replace -c <接続名>
+# compute_pool は DEFAULT_STREAMLIT_COMPUTE_POOL の値（SHOW PARAMETERS LIKE 'DEFAULT_STREAMLIT_COMPUTE_POOL' IN ACCOUNT）
+definition_version: 2
+entities:
+  lot_defect_risk_app:
+    type: streamlit
+    identifier:
+      name: LOT_DEFECT_RISK_APP
+      database: MFG_HANDSON_DB
+      schema: ML
+    title: 未検査ロットの不良リスク
+    query_warehouse: MFG_HANDSON_WH
+    runtime_name: SYSTEM$ST_CONTAINER_RUNTIME_PY3_11
+    compute_pool: SYSTEM_COMPUTE_POOL_CPU
+    main_file: streamlit_app.py
+    artifacts:
+      - streamlit_app.py
+      - pyproject.toml

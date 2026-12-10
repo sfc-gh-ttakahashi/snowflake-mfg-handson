@@ -2,3 +2,6 @@
 __pycache__/
 .pytest_cache/
 .DS_Store
+# snow streamlit deploy が作るバンドル
+output/
+.streamlit/secrets.toml

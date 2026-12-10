@@ -119,11 +119,57 @@ COPY INTO inspection_results FROM @data_stage/data/inspection_results.csv FILE_F
 COPY INTO maintenance_logs   FROM @data_stage/data/maintenance_logs.csv   FILE_FORMAT = csv_format;
 
 -- -----------------------------------------------
--- Step 5. 確認（件数が 0 のテーブルがなければ成功）
+-- Step 5. Part 3（Streamlit）で使う、対処のマスタと依頼のテーブル
+-- -----------------------------------------------
+-- 推奨の対処は、射出成形の不良対策の公開資料を参考にした例。数値の条件は材料メーカーの推奨に従う
+CREATE OR REPLACE TABLE MFG_HANDSON_DB.ML.ACTION_CATALOG (
+    action_id        VARCHAR COMMENT '対処ID',
+    factor           VARCHAR COMMENT '対象の要因（MOLD_TEMP: 金型温度のずれ、MOISTURE: 樹脂の水分、MAINTENANCE: 保全からの日数、COMMON: 要因によらない）',
+    target_level     VARCHAR COMMENT '対処の単位（LINE: ライン、MATERIAL_LOT: 材料ロット、LOT: ロット）',
+    action_name      VARCHAR COMMENT '対処の名前',
+    owner_team       VARCHAR COMMENT '対処を担当するチーム',
+    request_template VARCHAR COMMENT '依頼文のテンプレート。{target}・{n_lots}・{avg_prob}・{evidence} に値を入れる'
+) COMMENT = 'Part 3: 不良の要因ごとの推奨の対処';
+
+INSERT INTO MFG_HANDSON_DB.ML.ACTION_CATALOG VALUES
+    ('A01', 'MOLD_TEMP', 'LINE', '金型温度調節機の点検（設定・流量・冷却回路）', '保全課',
+     '{target} の金型温度調節機の点検をお願いします。不良リスクの高い未検査ロットが {n_lots} 件あり（平均の不良確率 {avg_prob}）、{evidence}。'),
+    ('A02', 'MOLD_TEMP', 'LINE', '成形条件（金型温度の設定）の見直し', '製造技術課',
+     '{target} の成形条件の見直しをお願いします。不良リスクの高い未検査ロットが {n_lots} 件あり（平均の不良確率 {avg_prob}）、{evidence}。'),
+    ('A03', 'MOISTURE', 'MATERIAL_LOT', '材料ロットの除湿乾燥のやり直し', '製造課',
+     '材料ロット {target} の除湿乾燥のやり直しをお願いします。この材料ロットから作った不良リスクの高い未検査ロットが {n_lots} 件あり（平均の不良確率 {avg_prob}）、{evidence}。'),
+    ('A04', 'MOISTURE', 'MATERIAL_LOT', '乾燥機の温度・露点・乾燥時間の確認', '保全課',
+     '材料ロット {target} を乾燥した乾燥機の温度・露点・乾燥時間の確認をお願いします。{evidence}（対象の未検査ロット {n_lots} 件、平均の不良確率 {avg_prob}）。'),
+    ('A05', 'MAINTENANCE', 'LINE', '定期保全の前倒し（金型・ベントの清掃、ヒーターの点検）', '保全課',
+     '{target} の定期保全の前倒しをお願いします。{evidence}。不良リスクの高い未検査ロットが {n_lots} 件あります（平均の不良確率 {avg_prob}）。'),
+    ('A06', 'COMMON', 'LOT', '全数検査', '品質保証課',
+     'ロット {target} の全数検査をお願いします。不良確率は {avg_prob} で、{evidence}。'),
+    ('A07', 'COMMON', 'LOT', '抜き取り検査の強化', '品質保証課',
+     'ロット {target} の抜き取り検査の強化をお願いします。不良確率は {avg_prob} で、{evidence}。'),
+    ('A08', 'COMMON', 'LOT', '出荷の保留', '品質保証課',
+     'ロット {target} の出荷の保留をお願いします。不良確率は {avg_prob} で、{evidence}。');
+
+CREATE OR REPLACE TABLE MFG_HANDSON_DB.ML.ACTION_REQUESTS (
+    request_id   VARCHAR       DEFAULT UUID_STRING() COMMENT '依頼ID',
+    action_id    VARCHAR       COMMENT '対処ID（ACTION_CATALOG）',
+    target_level VARCHAR       COMMENT '対処の単位（LINE・MATERIAL_LOT・LOT）',
+    target_id    VARCHAR       COMMENT '対処の対象（ラインID・材料ロット・ロットID）',
+    lot_count    NUMBER        COMMENT '対処の対象になる未検査ロットの数',
+    owner_team   VARCHAR       COMMENT '依頼先のチーム',
+    due_date     DATE          COMMENT '期限',
+    request_text VARCHAR       COMMENT '依頼文',
+    status       VARCHAR       DEFAULT '未着手' COMMENT '状況（未着手・対応中・完了）',
+    created_by   VARCHAR       COMMENT '依頼したユーザー',
+    created_at   TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP() COMMENT '依頼した日時'
+) COMMENT = 'Part 3: Streamlit アプリから品質担当が出した対処の依頼と、その状況';
+
+-- -----------------------------------------------
+-- Step 6. 確認（件数が 0 のテーブルがなければ成功）
 -- -----------------------------------------------
 SELECT 'lines' AS table_name, COUNT(*) AS row_count FROM lines
 UNION ALL SELECT 'products', COUNT(*) FROM products
 UNION ALL SELECT 'production_lots', COUNT(*) FROM production_lots
 UNION ALL SELECT 'process_conditions', COUNT(*) FROM process_conditions
 UNION ALL SELECT 'inspection_results', COUNT(*) FROM inspection_results
-UNION ALL SELECT 'maintenance_logs', COUNT(*) FROM maintenance_logs;
+UNION ALL SELECT 'maintenance_logs', COUNT(*) FROM maintenance_logs
+UNION ALL SELECT 'action_catalog', COUNT(*) FROM MFG_HANDSON_DB.ML.ACTION_CATALOG;

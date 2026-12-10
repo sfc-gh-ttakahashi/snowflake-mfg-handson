@@ -157,13 +157,61 @@ def _rate(lot_ids: list[str], defects: dict[str, bool]) -> float:
     return sum(defects[i] for i in lot_ids) / len(lot_ids)
 
 
-def test_high_resin_moisture_raises_defect_rate(out_dir):
+def _moisture_split(out_dir: Path, hygroscopic: bool) -> tuple[list[str], list[str]]:
+    """検査済みのロットを、樹脂の吸湿性で絞ってから、水分が高い・低いに分ける。"""
     defects = defect_by_lot(out_dir)
-    rows = [r for r in read_rows(out_dir, "process_conditions.csv")
-            if r["lot_id"] in defects and r["resin_moisture_pct"] != ""]
+    lots = {r["lot_id"]: r for r in unique_lots(out_dir)}
+    resin = {r["product_id"]: r["resin"] for r in read_rows(out_dir, "products.csv")}
+    rows = [
+        r for r in read_rows(out_dir, "process_conditions.csv")
+        if r["lot_id"] in defects and r["resin_moisture_pct"] != ""
+        and (resin[lots[r["lot_id"]]["product_id"]] in generate_data.HYGROSCOPIC_RESINS) == hygroscopic
+    ]
     high = [r["lot_id"] for r in rows if float(r["resin_moisture_pct"]) >= 0.20]
     low = [r["lot_id"] for r in rows if float(r["resin_moisture_pct"]) < 0.10]
+    return high, low
+
+
+def test_high_moisture_raises_defect_rate_only_for_hygroscopic_resins(out_dir):
+    # PBT・ABS・PC は吸湿する樹脂で、乾燥不足が不良の原因になる
+    defects = defect_by_lot(out_dir)
+    high, low = _moisture_split(out_dir, hygroscopic=True)
+    assert high and low
     assert _rate(high, defects) >= 2 * _rate(low, defects)
+
+
+def test_moisture_does_not_affect_non_hygroscopic_resins(out_dir):
+    # PP・POM は吸湿しにくく、通常は乾燥が要らない。水分で不良率が大きく変わらない
+    defects = defect_by_lot(out_dir)
+    high, low = _moisture_split(out_dir, hygroscopic=False)
+    assert high and low
+    assert _rate(high, defects) < 1.5 * max(_rate(low, defects), 0.01)
+
+
+def test_high_moisture_lots_cluster_in_some_material_lots(out_dir):
+    # 乾燥が足りない材料ロットがあり、そこから作ったロットの水分が高い
+    by_material = defaultdict(list)
+    for r in read_rows(out_dir, "process_conditions.csv"):
+        if r["resin_moisture_pct"] != "":
+            by_material[r["material_lot"]].append(float(r["resin_moisture_pct"]))
+    means = {k: sum(v) / len(v) for k, v in by_material.items()}
+    wet = [k for k, m in means.items() if m >= 0.20]
+    assert 0.03 <= len(wet) / len(means) <= 0.25
+    assert min(means.values()) < 0.12
+
+
+def test_uninspected_lots_include_a_wet_hygroscopic_material_lot(out_dir):
+    # Part 3 で「材料ロット単位でまとめて再乾燥する」を見せるため、予測の対象のロットに乾燥不足の材料ロットを入れる
+    lots = {r["lot_id"]: r for r in unique_lots(out_dir)}
+    resin = {r["product_id"]: r["resin"] for r in read_rows(out_dir, "products.csv")}
+    wet_lots = defaultdict(int)
+    for r in read_rows(out_dir, "process_conditions.csv"):
+        lot = lots[r["lot_id"]]
+        if (generate_data.parse_date(lot["production_date"]) > generate_data.INSPECTION_CUTOFF
+                and resin[lot["product_id"]] in generate_data.HYGROSCOPIC_RESINS
+                and r["resin_moisture_pct"] != "" and float(r["resin_moisture_pct"]) >= 0.18):
+            wet_lots[r["material_lot"]] += 1
+    assert max(wet_lots.values(), default=0) >= 3
 
 
 def test_mold_temp_deviation_raises_defect_rate(out_dir):
